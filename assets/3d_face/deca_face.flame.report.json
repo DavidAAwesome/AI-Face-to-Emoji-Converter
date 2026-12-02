@@ -1,0 +1,29 @@
+{
+  "source_obj": "C:\\Users\\dlaws\\OneDrive\\Desktop\\ICSI\\ICSI 571\\AI-Project\\assets\\3d_face\\deca_face.obj",
+  "channels": {
+    "smile": {
+      "max_vertex_shift_frac_of_head": 0.01869473446408442,
+      "coefficient_norm": 3.3999998569488525
+    },
+    "frown": {
+      "max_vertex_shift_frac_of_head": 0.015413094820365434,
+      "coefficient_norm": 3.3999998569488525
+    },
+    "brow_raise": {
+      "max_vertex_shift_frac_of_head": 0.00738481105965013,
+      "coefficient_norm": 3.3999998569488525
+    },
+    "brow_down": {
+      "max_vertex_shift_frac_of_head": 0.01263292204722949,
+      "coefficient_norm": 3.4000000953674316
+    },
+    "surprise": {
+      "max_vertex_shift_frac_of_head": 0.007360636522400858,
+      "coefficient_norm": 3.4000000953674316
+    },
+    "disgust": {
+      "max_vertex_shift_frac_of_head": 0.00867191233683146,
+      "coefficient_norm": 3.4000000953674316
+    }
+  }
+}
