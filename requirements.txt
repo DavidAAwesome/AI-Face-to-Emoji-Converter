@@ -6,3 +6,11 @@ pandas>=2.0
 pillow>=10.1
 scikit-learn>=1.3
 matplotlib>=3.7
+
+# Optional features (the core emoji app runs without them):
+#   mediapipe       --detector mediapipe (default; falls back to haar), --avatar-mode mesh / cartoon
+#                   NOTE: mediapipe installs opencv-contrib-python 5.x, which removes Haar cascades.
+#                   Afterwards run: pip install "opencv-contrib-python<5"
+#   panda3d         --avatar (all avatar modes)
+#   pynput          --texting (global F8 hotkey)
+# pip install mediapipe panda3d pynput "opencv-contrib-python<5"

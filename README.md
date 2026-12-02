@@ -66,6 +66,14 @@ This writes the following to `results/<checkpoint name>/`:
 
 `--tta` averages each prediction with the prediction for the mirrored face.
 
+### 2b. Calibrate the classes (optional, recommended)
+
+```bash
+python calibrate.py --data data/fer2013
+```
+
+The model under-predicts *sad* and *fear*. `calibrate.py` adds a small per-class bias to the scores, tuned on the validation split to maximise macro-F1, and saves it as `checkpoints/best_model.calibration.json`, which `app.py` then loads automatically (`--no-calibration` turns it off). By default *sad*, *fear* and *disgust* may only be made easier to trigger (`--boost`). On the test set this raised sad recall from 0.47 to 0.57 and fear from 0.40 to 0.47, kept disgust at 0.71, and left accuracy unchanged at 65.6%.
+
 ### 3. Run the emoji converter
 
 ```bash
@@ -84,11 +92,19 @@ Each detected face gets its own emoji. Faces are tracked across frames and their
 | `s` | save a snapshot to `results/snapshots/` |
 | `q` / `Esc` | quit |
 
-Options: `--threshold 0.4`, `--smoothing 0.6` (1 = no smoothing), `--detector yunet`, `--tta`, `--emoji-dir`.
+Options: `--threshold 0.4`, `--smoothing 0.6` (1 = no smoothing), `--detector {mediapipe,haar,yunet}`, `--tta`, `--no-calibration`, `--normalize-light`, `--emoji-dir`.
+
+**Face finding:** the default `--detector mediapipe` uses MediaPipe Face Landmarker (`pip install mediapipe`, model at `assets/models/face_landmarker.task`) and crops each face to match where features sit in FER2013 images (see `emoji_converter/align.py`). On the demo clip it found a face in all 421 frames, against 200 for the Haar cascade, which misses turned and downcast faces. If MediaPipe is not installed the app falls back to Haar.
+
+**Emoji for texting:** the app keeps track of your latest *steady* expression (held for about half a second). Press `e` in the video window to copy its emoji to the clipboard, or start with `--texting` and press **F8** in any chat app (Discord, WhatsApp Web, Teams, Notepad…) to type the emoji where your cursor is. It keeps the last steady expression while you look down at the keyboard, and your previous clipboard text is restored afterwards. Change the key with `--emoji-hotkey "<f9>"`. Needs `pip install pynput`.
+
+```bash
+python app.py --texting
+```
 
 **Custom emoji:** put your own RGBA `<expression>.png` files (for example `happy.png` and `uncertain.png`) in a folder and pass it with `--emoji-dir my_pack/`. Any expression without an image falls back to the built-in emoji.
 
-**More robust face detection:** the default Haar cascade needs no download but works best on frontal faces. YuNet, a CNN detector, copes better with head pose and lighting:
+**Other detectors:** the Haar cascade needs no download but works best on frontal faces. YuNet, a CNN detector, copes better with head pose and lighting:
 
 ```bash
 python -m emoji_converter.face_detector --download
