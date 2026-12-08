@@ -1,6 +1,7 @@
 """Three-point landmark-warped webcam overlay with live eye/mouth controls.
 
-Requires MediaPipe 0.10.21 (legacy FaceMesh API). Runs in the main .venv,
+Uses MediaPipe's legacy FaceMesh API (0.10.21) when available, otherwise the
+Face Landmarker tasks API (assets/models/face_landmarker.task). Runs in the main .venv,
 not in the DECA Conda environment. This is approximate 2D pose/geometry tracking.
 """
 from __future__ import annotations
@@ -23,18 +24,16 @@ def _range01(value, start, end):
 class AvatarOverlay:
     def __init__(self, avatar_config, render_size=512, scale=1.0,
                  smoothing=0.42, x_offset=0.0, y_offset=0.0, track_tilt=True):
-        try:
-            import mediapipe as mp
-            if not hasattr(mp, 'solutions'):
-                raise ImportError('Installed MediaPipe does not expose mp.solutions')
-        except ImportError as exc:
-            raise RuntimeError(
-                'Facial landmark tracking requires mediapipe==0.10.21 in your MAIN .venv. '
-                'Install: .\\.venv\\Scripts\\python.exe -m pip install "mediapipe==0.10.21"'
-            ) from exc
-        self._mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False, max_num_faces=1, refine_landmarks=True,
-            min_detection_confidence=0.55, min_tracking_confidence=0.5)
+        import mediapipe as mp
+        if hasattr(mp, 'solutions'):  # legacy FaceMesh (mediapipe <= 0.10.21)
+            self._mesh = mp.solutions.face_mesh.FaceMesh(
+                static_image_mode=False, max_num_faces=1, refine_landmarks=True,
+                min_detection_confidence=0.55, min_tracking_confidence=0.5)
+            self._tracker = None
+        else:  # newer mediapipe: Face Landmarker tasks API, same 478 landmark indices
+            from face_tracker import FaceMeshTracker
+            self._mesh = None
+            self._tracker = FaceMeshTracker()
         self.viewer = AvatarViewer(avatar_config, offscreen=True, render_size=render_size)
         self.scale = float(scale)
         self.smoothing = float(smoothing)
@@ -63,7 +62,7 @@ class AvatarOverlay:
         self._emotion = dict(values)
 
     def close(self):
-        self._mesh.close()
+        (self._mesh or self._tracker).close()
         self.viewer.destroy()
 
     def _load_hair_asset(self, avatar_config):
@@ -104,6 +103,12 @@ class AvatarOverlay:
                     return
 
     def _landmarks(self, frame):
+        h, w = frame.shape[:2]
+        if self._tracker is not None:
+            found = self._tracker.detect(frame)
+            if found is None:
+                return None
+            return (found[0][:, :2] * np.array([w, h], dtype=np.float32)).astype(np.float32)
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
         result = self._mesh.process(rgb)
