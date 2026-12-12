@@ -91,7 +91,7 @@ def main():
     p.add_argument("--webcam", type=int, default=0)
     p.add_argument("--video", type=Path)
     p.add_argument("--frames", type=int, default=300)
-    p.add_argument("--detector", choices=["haar", "yunet"], default="haar")
+    p.add_argument("--detector", choices=["mediapipe", "haar", "yunet"], default="haar")
     p.add_argument("--model-only", type=Path, nargs="+", help="only time model inference for these checkpoints")
     p.add_argument("--out", type=Path, default=RESULTS_DIR / "benchmark.json")
     args = p.parse_args()

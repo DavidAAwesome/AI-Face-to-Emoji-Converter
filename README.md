@@ -16,24 +16,28 @@ Originally proposed as *Facial Expression to Emoji Conversion Using Deep Learnin
 4. [Quick start B — existing 3D avatar](#quick-start-b--existing-3d-avatar)
 5. [3D avatar first-time setup](#3d-avatar-first-time-setup)
 6. [How the avatar works](#how-the-avatar-works)
-7. [Live emotion percentages and controls](#live-emotion-percentages-and-controls)
-8. [Optional hairstyle configuration](#optional-hairstyle-configuration)
-9. [Training and evaluation](#training-and-evaluation)
-10. [Benchmarking and experiments](#benchmarking-and-experiments)
-11. [Project layout](#project-layout)
-12. [Troubleshooting](#troubleshooting)
-13. [Limitations, privacy, and attribution](#limitations-privacy-and-attribution)
+7. [Live avatar modes: mesh and cartoon](#live-avatar-modes-mesh-and-cartoon)
+8. [Emoji for texting](#emoji-for-texting)
+9. [Live emotion percentages and controls](#live-emotion-percentages-and-controls)
+10. [Optional hairstyle configuration](#optional-hairstyle-configuration)
+11. [Training and evaluation](#training-and-evaluation)
+12. [Benchmarking and experiments](#benchmarking-and-experiments)
+13. [Project layout](#project-layout)
+14. [Troubleshooting](#troubleshooting)
+15. [Limitations, privacy, and attribution](#limitations-privacy-and-attribution)
 
 ## Features
 
 ### Standard emoji mode
 
 - Webcam, still-image, and video inputs.
-- Haar or optional YuNet face detection.
+- MediaPipe face finding (default), cropping each face the way FER2013 images are framed; Haar or YuNet as alternatives.
 - FER2013 CNN classification of **angry, disgust, fear, happy, sad, surprise, neutral**.
 - Face tracking and probability smoothing to reduce flicker.
 - PNG emoji overlays, an optional side panel, snapshots, and an FPS/latency display.
 - An **uncertain** fallback when confidence is below the chosen threshold.
+- Per-class **calibration** (`calibrate.py`) so the under-predicted *sad* and *fear* classes are easier to trigger.
+- **Emoji for texting:** press F8 in any chat app to type the emoji for your current expression (`--texting`).
 
 | Expression | Emoji | Expression | Emoji |
 |---|---|---|---|
@@ -57,6 +61,13 @@ PNG assets are loaded from `assets/emojis/`, keeping their appearance consistent
 
 **Scope:** The current avatar is an approximation. Its hair is not strand-by-strand reconstruction; eyes and teeth remain procedural; and expressions depend on tracking and classifier quality. A 3D avatar overlay is **not a privacy/anonymization guarantee** (for example, if tracking fails, the underlying camera image may be visible).
 
+### Live avatar modes (mesh and cartoon)
+
+Two further avatar designs run live from MediaPipe Face Landmarker, with no offline reconstruction step:
+
+- **`--avatar-mode mesh`:** the user's own face as a 3D mesh, textured from the webcam every frame, in a separate Panda3D window.
+- **`--avatar-mode cartoon`:** a personalised, Memoji-style head drawn over the face in the video. Skin, hair and eye colour, hairstyle, facial hair, glasses and hats are detected automatically, and an on-screen menu (`c`) lets you change them live.
+
 ## Requirements and files you need
 
 ### Hardware / platform
@@ -64,6 +75,7 @@ PNG assets are loaded from `assets/emojis/`, keeping their appearance consistent
 - **Windows 10/11** is the documented and tested workflow in this project. A working webcam is needed for live mode; still images can be processed without one.
 - **CPU is sufficient** for the working geometry-only DECA reconstruction and runtime avatar. An NVIDIA GPU is optional, not required for this documented path.
 - Python **3.12.x** in the *main* `.venv` (the working project used Python 3.12.6).
+- **MediaPipe 0.10.21** in the main `.venv`. It provides both the legacy `mp.solutions` API used by the 3D avatar and the Tasks API (Face Landmarker, selfie segmenter) used by the MediaPipe detector and the mesh/cartoon avatars. MediaPipe 1.x (the only version for Python 3.13) drops `mp.solutions`: everything except the 3D avatar still runs there.
 - **Anaconda/Miniconda** with a separate Python **3.8** `deca-env` for the older DECA code and one-time model generation.
 - Additional disk space for package environments, trained weights, and outputs. Exact requirements depend on installed packages and checkpoint files.
 
@@ -75,6 +87,7 @@ This README describes the **combined final project**, not the original emoji-onl
 
 - `checkpoints/best_model.pt` — a previously trained classifier checkpoint, or a checkpoint you train yourself.
 - `assets/emojis/` — PNG emoji assets for emoji mode.
+- `assets/models/face_landmarker.task` — for the default MediaPipe detector and the mesh/cartoon avatars (without it the app falls back to Haar). `assets/models/selfie_multiclass_256x256.tflite` adds hairstyle and accessory detection to the cartoon avatar. Download commands are in [Live avatar modes](#live-avatar-modes-mesh-and-cartoon).
 - `assets/3d_face/deca_face.obj` — a personalized mesh for `--avatar-obj` mode.
 - Matching `deca_face.landmarks.json` and `deca_face.jaw.npz` improve alignment and jaw motion.
 - Matching `deca_face.flame.npz` enables Option B mesh expressions. Without it, the application falls back to Option A. Its `.flame.report.json` is a generation report.
@@ -124,6 +137,8 @@ Other inputs:
 .\.venv\Scripts\python.exe app.py --webcam 1
 .\.venv\Scripts\python.exe app.py --image me.jpg friends.png
 .\.venv\Scripts\python.exe app.py --video clip.mp4 --save results/clip_emoji.mp4
+.\.venv\Scripts\python.exe app.py --texting                       # F8 types your emoji into any chat app
+.\.venv\Scripts\python.exe app.py --avatar --avatar-mode cartoon  # cartoon head over your face
 ```
 
 ## Quick start B — existing 3D avatar
@@ -332,6 +347,29 @@ Webcam / Image
 
 No fresh FLAME/DECA inference is required each webcam frame after the OBJ and expression archive have been generated.
 
+## Live avatar modes: mesh and cartoon
+
+Both modes need `mediapipe` and `panda3d` plus the Face Landmarker model; the cartoon's hairstyle and accessory detection also uses the selfie segmenter:
+
+```powershell
+curl.exe -L -o assets/models/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
+curl.exe -L -o assets/models/selfie_multiclass_256x256.tflite https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite
+
+.\.venv\Scripts\python.exe app.py --avatar --avatar-mode cartoon
+.\.venv\Scripts\python.exe app.py --avatar --avatar-mode mesh
+```
+
+- **Cartoon** (`avatar_cartoon.py`): rendered offscreen and composited over the head. During the first second it captures the person's look and neutral expression; when a new person appears (after about 2.5 s without a face) it re-captures automatically. MediaPipe's 52 expression scores drive blinks, gaze, brows and mouth, and a confident CNN label adds a little extra to the matching expression. Keys: `c` customise menu (click `<` `>`), `h` next hairstyle, `n` re-capture.
+- **Mesh** (`avatar_mesh.py`): the 478 tracked landmarks become a textured mesh, so it shows the user's own face and expressions exactly. Arrow keys orbit, `f` toggles head-pose following, `r` resets the view.
+
+## Emoji for texting
+
+The app keeps track of your latest *steady* expression (held for about half a second). Press `e` in the video window to copy its emoji to the clipboard, or start with `--texting` and press **F8** in any chat app (Discord, WhatsApp Web, Teams, Notepad…) to type the emoji where your cursor is. It keeps the last steady expression while you look down at the keyboard, and your previous clipboard text is restored afterwards. Change the key with `--emoji-hotkey "<f9>"`. Needs `pip install pynput`.
+
+```powershell
+.\.venv\Scripts\python.exe app.py --texting
+```
+
 ## Live emotion percentages and controls
 
 In the latest avatar-capable `app.py`, the **right panel** is available in both emoji mode and avatar mode. It displays the **dominant emotion**, its estimated confidence, and percentages/bars for all model classes. The numbers are classifier probabilities; they are **not objective measurements of a person's feelings** and may be unstable under difficult lighting.
@@ -343,6 +381,9 @@ In the latest avatar-capable `app.py`, the **right panel** is available in both 
 | `q` / `Esc` | Quit |
 | `+` / `-` | Increase / decrease the confidence threshold |
 | `m` | Cycle emoji overlay **mask → side → off** (standard emoji mode); avatar mode remains avatar-focused |
+| `e` | Copy the emoji for your current steady expression to the clipboard |
+| `c` / `h` / `n` | Cartoon avatar: customise menu / next hairstyle / re-capture the person |
+| `F8` (any app) | With `--texting`: type the emoji for your current expression where the cursor is |
 
 Examples:
 
@@ -360,7 +401,7 @@ Examples:
 .\.venv\Scripts\python.exe app.py --video clip.mp4 --avatar --avatar-obj "assets/3d_face/deca_face.obj" --save results/avatar_clip.mp4
 ```
 
-Other useful command-line options include `--threshold`, `--smoothing`, `--tta`, `--detector`, `--avatar-y-offset`, `--avatar-no-tilt`, `--width`, and `--no-display` (check `python app.py --help` for the exact active version).
+Other useful command-line options include `--threshold`, `--smoothing`, `--tta`, `--detector {mediapipe,haar,yunet}`, `--no-calibration`, `--normalize-light`, `--avatar-mode {3d,mesh,cartoon}`, `--texting`, `--emoji-hotkey`, `--avatar-y-offset`, `--avatar-no-tilt`, `--width`, and `--no-display` (check `python app.py --help` for the exact active version).
 
 **Custom emoji assets:** put `happy.png`, `sad.png`, and other emotion-named RGBA files in a folder and pass `--emoji-dir path/to/folder`; the system uses its fallback for missing files.
 
@@ -429,11 +470,19 @@ Results are saved under `results/<checkpoint-name>/` and can include:
 
 `--tta` averages predictions for the original image and its mirrored counterpart.
 
+### Calibrate the classes (optional, recommended)
+
+```powershell
+.\.venv\Scripts\python.exe calibrate.py --data data/fer2013
+```
+
+The model under-predicts *sad* and *fear*. `calibrate.py` adds a small per-class bias to the scores, tuned on the validation split to maximise macro-F1, and saves it as `checkpoints/best_model.calibration.json`, which `app.py` then loads automatically (`--no-calibration` turns it off). By default *sad*, *fear* and *disgust* may only be made easier to trigger (`--boost`). On the test set this raised sad recall from 0.47 to 0.57 and fear from 0.40 to 0.47, kept disgust at 0.71, and left accuracy unchanged at 65.6%. Re-run it after retraining.
+
 ## Benchmarking and experiments
 
 ```powershell
 .\.venv\Scripts\python.exe benchmark.py --frames 300
-.\.venv\Scripts\python.exe benchmark.py --video clip.mp4 --detector yunet
+.\.venv\Scripts\python.exe benchmark.py --video clip.mp4 --detector mediapipe
 .\.venv\Scripts\python.exe benchmark.py --model-only checkpoints/best_model.pt
 ```
 
@@ -469,6 +518,10 @@ AI-Project/
 ├── evaluate.py
 ├── benchmark.py
 ├── run_experiments.py
+├── calibrate.py                   # per-class score calibration for the classifier
+├── face_tracker.py                # MediaPipe Face Landmarker wrapper (mesh/cartoon avatars)
+├── avatar_mesh.py                 # --avatar-mode mesh: live textured face mesh
+├── avatar_cartoon.py              # --avatar-mode cartoon: Memoji-style overlay + customise menu
 ├── avatar_viewer.py               # Panda3D geometry, procedural hair, FLAME blend
 ├── avatar_overlay.py              # MediaPipe tracking and avatar compositing
 ├── avatar_face_rig.py             # eyes, lids, eyebrows, mouth, teeth
@@ -479,6 +532,7 @@ AI-Project/
 ├── check_flame_setup.py           # optional integrity check
 ├── assets/
 │   ├── emojis/
+│   ├── models/                     # MediaPipe .task/.tflite files (downloaded, not in git)
 │   └── 3d_face/
 │       ├── deca_face.obj
 │       ├── deca_face.landmarks.json
@@ -495,7 +549,9 @@ AI-Project/
 │   ├── data.py                     # FER2013 input and preprocessing
 │   ├── model.py                    # CNN model architectures/checkpoints
 │   ├── face_detector.py            # Haar/YuNet detectors
-│   ├── pipeline.py                 # classifier and frame tracking
+│   ├── align.py                    # MediaPipe face finding + FER2013-style crops
+│   ├── texting.py                  # emoji suggestions for texting (F8 / clipboard)
+│   ├── pipeline.py                 # classifier, calibration and frame tracking
 │   ├── emoji_assets.py             # emoji assets
 │   └── visualize.py                # emoji overlays/HUD
 ├── third_party/
@@ -531,6 +587,8 @@ AI-Project/
 | Avatar looks neutral when you are angry/sad | Classifier confidence, landmark measurement, and emotion mapping may disagree; check probability bars and lighting. |
 | Low FPS | Close other webcam apps; reduce frame resolution with `--width 640`; disable `--tta`; try CPU-friendly settings. |
 | Camera doesn't open | Close other camera programs, verify Windows camera permissions, or try `--webcam 1`. |
+| `MediaPipe face finder unavailable ... falling back to --detector haar` | Download `assets/models/face_landmarker.task` (see [Live avatar modes](#live-avatar-modes-mesh-and-cartoon)) and install `mediapipe`. |
+| F8 does nothing with `--texting` | Install `pynput`, start the app with `--texting`, and press the real key: programs cannot trigger the global hotkey by simulating it. |
 
 For diagnostic checks, from PowerShell in the main project:
 

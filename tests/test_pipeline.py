@@ -91,6 +91,23 @@ def test_haar_detector_loads():
     assert FaceDetector("haar").detect(np.zeros((120, 160, 3), np.uint8)) == []
 
 
+def test_emoji_suggester_needs_a_steady_expression():
+    from emoji_converter.texting import EmojiSuggester
+    s = EmojiSuggester(hold_seconds=0.5)
+    face = lambda label, size=80: FaceResult((0, 0, size, size), np.zeros(7), label, 0.9)
+    assert s.update([face("happy")], now=0.0) is None          # not held long enough yet
+    assert s.update([face("happy")], now=0.6) == "happy"
+    assert s.emoji == EMOJI_MAP["happy"]
+    s.update([face("sad")], now=0.7)                            # a brief flicker does not replace it
+    assert s.update([face("happy")], now=0.8) == "happy"
+    s.update([], now=1.0)                                       # face lost (looking at the keyboard)
+    assert s.label == "happy"
+    s.update([face(UNCERTAIN)], now=2.0)
+    assert s.update([face(UNCERTAIN)], now=3.0) == "happy"      # 'uncertain' is never suggested
+    s.update([face("happy", 40), face("surprise", 120)], now=4.0)  # the largest face counts
+    assert s.update([face("happy", 40), face("surprise", 120)], now=4.6) == "surprise"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

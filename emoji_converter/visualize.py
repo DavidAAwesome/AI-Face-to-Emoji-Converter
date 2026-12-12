@@ -79,6 +79,18 @@ def draw_hud(frame, fps, timings, threshold, mode):
     return frame
 
 
+def draw_texting(frame, label, emojis, hint, flash=None):
+    """Banner showing the emoji that texting would insert (see texting.py), in place."""
+    h = frame.shape[0]
+    x, y, w = 10, h - 82, 360
+    cv2.rectangle(frame, (x, y), (x + w, y + 50), (45, 32, 22), -1)
+    if label:
+        overlay_bgra(frame, emojis.get(label), x + 6, y + 5, 40)
+    text = flash or (f"{hint}  ({label})" if label else "Texting: hold an expression for a moment")
+    _text(frame, text, (x + 54, y + 31), 0.5)
+    return frame
+
+
 def render(frame, results, emojis, classes, mode="mask", show_panel=True):
     """Draw results on `frame` in place; returns the frame with the sidebar attached."""
     for r in results:
